@@ -1,7 +1,7 @@
 # Activations & Mathematical Functions
 
 - STATUS: OPEN
-- PRIORITY: 100
+- PRIORITY: 90
 - TAGS: core,tensor,arithmetic
 
 Implement standard element-wise activation functions and non-linear mathematical operations on the

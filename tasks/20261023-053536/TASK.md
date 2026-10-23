@@ -14,12 +14,12 @@ same underlying memory element in $O(1)$ time.
 
 ## Checklist
 
-- [ ] Implement shape alignment and compatibility verification according to NumPy/PyTorch
+- [x] Implement shape alignment and compatibility verification according to NumPy/PyTorch
       broadcasting conventions:
   - Right-align shape vectors.
   - Pad leading dimensions with size 1.
   - Validate that each dimension either matches or has a size of 1.
-- [ ] Implement stride synthesis for broadcasted shapes: setting the stride of any expanded
+- [x] Implement stride synthesis for broadcasted shapes: setting the stride of any expanded
       dimension (size changed from 1 to $K$) to zero.
-- [ ] Implement `broadcast_to<const R: usize>(&self, target_shape: [usize; R]) -> Result<Tensor<R>,
+- [x] Implement `broadcast_to<const R: usize>(&self, target_shape: [usize; R]) -> Result<Tensor<R>,
       TensorError>`.

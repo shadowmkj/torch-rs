@@ -22,6 +22,7 @@
 
 pub mod error;
 pub mod iterator;
+pub mod ops;
 
 use rand_distr::{Distribution, Normal, Uniform};
 
@@ -31,7 +32,7 @@ use std::fmt;
 use std::sync::Arc;
 
 /// Hardware execution device for tensor storage and compute kernels.
-#[derive(Debug, Copy, Clone, Default)]
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Default)]
 pub enum Device {
     /// Host CPU device using standard memory allocation.
     #[default]
