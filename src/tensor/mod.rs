@@ -57,37 +57,9 @@ pub struct Tensor<const D: usize> {
 }
 
 impl<const D: usize> Tensor<D> {
-    /// Returns a reference to the tensor's shape.
-    #[inline]
-    pub fn shape(&self) -> &[usize; D] {
-        &self.shape
-    }
-
-    /// Returns the number of elements in the tensor.
-    #[inline]
-    pub fn numel(&self) -> usize {
-        self.shape.iter().product::<usize>()
-    }
-
-    /// Returns a reference to the tensor's strides.
-    #[inline]
-    pub fn strides(&self) -> &[usize; D] {
-        &self.strides
-    }
-
-    /// Returns the storage offset of the tensor.
-    #[inline]
-    pub fn offset(&self) -> usize {
-        self.offset
-    }
-
-    /// Return the `f32` value at the coordinates.
-    pub fn get(&self, coords: [usize; D]) -> Result<f32, TensorError> {
-        let idx = self.linear_index(coords)?;
-        match &*self.storage {
-            Storage::Cpu(data) => Ok(data[idx]),
-        }
-    }
+    // -------------------------------------------------------------------------
+    // Constructors & Factory Functions
+    // -------------------------------------------------------------------------
 
     /// Creates a new tensor of the given shape filled with zeros (`0.0`).
     ///
@@ -215,6 +187,10 @@ impl<const D: usize> Tensor<D> {
             device,
         })
     }
+
+    // -------------------------------------------------------------------------
+    // Random Distribution Initializers
+    // -------------------------------------------------------------------------
 
     /// Creates a new tensor of the given shape filled with uniform random values in `[0.0, 1.0)`.
     ///
@@ -373,6 +349,128 @@ impl<const D: usize> Tensor<D> {
         })
     }
 
+    // -------------------------------------------------------------------------
+    // Metadata & Property Accessors
+    // -------------------------------------------------------------------------
+
+    /// Returns a reference to the tensor's shape.
+    #[inline]
+    pub fn shape(&self) -> &[usize; D] {
+        &self.shape
+    }
+
+    /// Returns the number of elements in the tensor.
+    #[inline]
+    pub fn numel(&self) -> usize {
+        self.shape.iter().product::<usize>()
+    }
+
+    /// Returns a reference to the tensor's strides.
+    #[inline]
+    pub fn strides(&self) -> &[usize; D] {
+        &self.strides
+    }
+
+    /// Returns the storage offset of the tensor.
+    #[inline]
+    pub fn offset(&self) -> usize {
+        self.offset
+    }
+
+    // -------------------------------------------------------------------------
+    // Indexing & Element Access
+    // -------------------------------------------------------------------------
+
+    /// Computes the 1D flat storage offset corresponding to the given multi-dimensional coordinate indices.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`TensorError::IndexOutOfBounds`] if any coordinate is greater than or equal to
+    /// the dimension size along that axis.
+    pub fn linear_index(&self, indices: [usize; D]) -> Result<usize, TensorError> {
+        let mut flat_index = self.offset;
+        // index is the actual value, i is the axis
+        for (i, &index) in indices.iter().enumerate().take(D) {
+            if index >= self.shape[i] {
+                return Err(TensorError::IndexOutOfBounds {
+                    axis: i,
+                    index,
+                    size: self.shape[i],
+                });
+            }
+            flat_index += index * self.strides[i];
+        }
+
+        Ok(flat_index)
+    }
+
+    /// Return the `f32` value at the coordinates.
+    pub fn get(&self, coords: [usize; D]) -> Result<f32, TensorError> {
+        let idx = self.linear_index(coords)?;
+        match &*self.storage {
+            Storage::Cpu(data) => Ok(data[idx]),
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Memory Layout & Contiguity
+    // -------------------------------------------------------------------------
+
+    /// Return `true` if the tensor elements are stored contiguosly in standard row-major order.
+    pub fn is_contiguous(&self) -> bool {
+        // Strides must match the expected strides for new a new tensor
+        match Self::compute_strides(&self.shape) {
+            Ok(expected_strides) => expected_strides == self.strides,
+            Err(_) => false,
+        }
+    }
+
+    /// Returns `true` if the tensor is contiguous in memory and starts at offset 0,
+    /// spanning the storage from its beginning without any offset or slicing gaps.
+    pub fn is_compact(&self) -> bool {
+        if self.offset != 0 {
+            return false;
+        }
+
+        let size: usize = self.shape().iter().product();
+
+        let storage_size = match &*self.storage {
+            Storage::Cpu(items) => items.len(),
+        };
+
+        if size != storage_size {
+            return false;
+        }
+
+        // Strides must match the expected strides for new a new tensor
+        match Self::compute_strides(&self.shape) {
+            Ok(expected_strides) => expected_strides == self.strides,
+            Err(_) => false,
+        }
+    }
+
+    /// Returns a new contiguous tensor with elements copied into a fresh, compact storage layout.
+    ///
+    /// If the tensor is already compact (contiguous row-major layout with zero offset spanning
+    /// the full storage buffer), this creates an identical compact representation. Otherwise,
+    /// elements are gathered according to current strides and offset into a newly allocated buffer.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`TensorError`] if allocating storage or computing strides fails.
+    pub fn compaction(&self) -> Result<Tensor<D>, TensorError> {
+        if self.is_compact() {
+            return Ok(self.clone());
+        }
+
+        let new_data: Vec<f32> = self.iter().collect();
+        Self::from_vec(new_data, self.shape)
+    }
+
+    // -------------------------------------------------------------------------
+    // Views & Shape Transformations
+    // -------------------------------------------------------------------------
+
     /// Returns a new tensor that is a narrowed view of `self` along `dim`
     /// from index `start` (inclusive) to `end` (exclusive).
     ///
@@ -431,55 +529,33 @@ impl<const D: usize> Tensor<D> {
         })
     }
 
-    /// Returns a new contiguous tensor with elements copied into a fresh, compact storage layout.
-    ///
-    /// If the tensor is already compact (contiguous row-major layout with zero offset spanning
-    /// the full storage buffer), this creates an identical compact representation. Otherwise,
-    /// elements are gathered according to current strides and offset into a newly allocated buffer.
+    /// Returns a tensor that is a transposed version of `self`, with dimensions `dim0` and `dim1` swapped.
     ///
     /// # Errors
     ///
-    /// Returns [`TensorError`] if allocating storage or computing strides fails.
-    pub fn compaction(&self) -> Result<Tensor<D>, TensorError> {
-        if self.is_compact() {
-            return Ok(self.clone());
+    /// Returns [`TensorError::IndexOutOfBounds`] if `dim0` or `dim1` is greater than or equal to the number of dimensions `D`.
+    pub fn transpose(&self, dim0: usize, dim1: usize) -> Result<Self, TensorError> {
+        if dim0 >= D || dim1 >= D {
+            return Err(TensorError::IndexOutOfBounds {
+                axis: dim0.max(dim1),
+                index: dim0.max(dim1),
+                size: D,
+            });
         }
 
-        let new_data: Vec<f32> = self.iter().collect();
-        Self::from_vec(new_data, self.shape)
-    }
+        let mut shape = self.shape;
+        let mut strides = self.strides;
 
-    /// Return `true` if the tensor elements are stored contiguosly in standard row-major order.
-    pub fn is_contiguous(&self) -> bool {
-        // Strides must match the expected strides for new a new tensor
-        match Self::compute_strides(&self.shape) {
-            Ok(expected_strides) => expected_strides == self.strides,
-            Err(_) => false,
-        }
-    }
+        shape.swap(dim0, dim1);
+        strides.swap(dim0, dim1);
 
-    /// Returns `true` if the tensor is contiguous in memory and starts at offset 0,
-    /// spanning the storage from its beginning without any offset or slicing gaps.
-    pub fn is_compact(&self) -> bool {
-        if self.offset != 0 {
-            return false;
-        }
-
-        let size: usize = self.shape().iter().product();
-
-        let storage_size = match &*self.storage {
-            Storage::Cpu(items) => items.len(),
-        };
-
-        if size != storage_size {
-            return false;
-        }
-
-        // Strides must match the expected strides for new a new tensor
-        match Self::compute_strides(&self.shape) {
-            Ok(expected_strides) => expected_strides == self.strides,
-            Err(_) => false,
-        }
+        Ok(Self {
+            storage: Arc::clone(&self.storage),
+            shape,
+            strides,
+            offset: self.offset,
+            device: self.device,
+        })
     }
 
     /// Returns a new tensor reshaped to `new_shape`.
@@ -540,57 +616,119 @@ impl<const D: usize> Tensor<D> {
         })
     }
 
-    /// Computes the 1D flat storage offset corresponding to the given multi-dimensional coordinate indices.
+    // -------------------------------------------------------------------------
+    // Broadcasting
+    // -------------------------------------------------------------------------
+
+    /// Computes the resulting broadcasted shape from two input shapes according to
+    /// standard NumPy/PyTorch broadcasting rules.
     ///
     /// # Errors
     ///
-    /// Returns [`TensorError::IndexOutOfBounds`] if any coordinate is greater than or equal to
-    /// the dimension size along that axis.
-    pub fn linear_index(&self, indices: [usize; D]) -> Result<usize, TensorError> {
-        let mut flat_index = self.offset;
-        // index is the actual value, i is the axis
-        for (i, &index) in indices.iter().enumerate().take(D) {
-            if index >= self.shape[i] {
-                return Err(TensorError::IndexOutOfBounds {
-                    axis: i,
-                    index,
-                    size: self.shape[i],
-                });
-            }
-            flat_index += index * self.strides[i];
-        }
-
-        Ok(flat_index)
-    }
-
-    /// Returns a tensor that is a transposed version of `self`, with dimensions `dim0` and `dim1` swapped.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`TensorError::IndexOutOfBounds`] if `dim0` or `dim1` is greater than or equal to the number of dimensions `D`.
-    pub fn transpose(&self, dim0: usize, dim1: usize) -> Result<Self, TensorError> {
-        if dim0 >= D || dim1 >= D {
-            return Err(TensorError::IndexOutOfBounds {
-                axis: dim0.max(dim1),
-                index: dim0.max(dim1),
-                size: D,
+    /// Returns [`TensorError::ShapeMismatch`] if the shapes cannot be broadcast together,
+    /// or [`TensorError::RankMismatch`] if `OUT != max(D1, D2)`.
+    pub fn broadcast_shape<const D1: usize, const D2: usize, const OUT: usize>(
+        shape1: &[usize; D1],
+        shape2: &[usize; D2],
+    ) -> Result<[usize; OUT], TensorError> {
+        let expected_out = D1.max(D2);
+        if OUT != expected_out {
+            return Err(TensorError::RankMismatch {
+                expected: expected_out,
+                provided: OUT,
             });
         }
 
-        let mut shape = self.shape;
-        let mut strides = self.strides;
+        let mut out_shape = [0; OUT];
 
-        shape.swap(dim0, dim1);
-        strides.swap(dim0, dim1);
+        for i in 0..OUT {
+            let dim1 = if i < D1 { shape1[D1 - 1 - i] } else { 1 };
+            let dim2 = if i < D2 { shape2[D2 - 1 - i] } else { 1 };
 
-        Ok(Self {
+            if dim1 == dim2 {
+                out_shape[OUT - 1 - i] = dim1;
+            } else if dim1 == 1 {
+                out_shape[OUT - 1 - i] = dim2;
+            } else if dim2 == 1 {
+                out_shape[OUT - 1 - i] = dim1;
+            } else {
+                return Err(TensorError::ShapeMismatch {
+                    op: "broadcast",
+                    lhs: shape1.to_vec(),
+                    rhs: shape2.to_vec(),
+                });
+            }
+        }
+
+        Ok(out_shape)
+    }
+
+    /// Broadcasts `self` to `target_shape` in O(1) time without copying underlying memory.
+    ///
+    /// Dimensions are right-aligned, and any expanded or prepended dimension is assigned a
+    /// stride of `0` so that coordinate indexing along that axis repeats values without
+    /// allocating new storage.
+    ///
+    /// # Errors
+    ///
+    /// - Returns [`TensorError::RankMismatch`] if `T < D` (cannot broadcast to a lower rank).
+    /// - Returns [`TensorError::ZeroSizedDimension`] if `target_shape` contains `0`.
+    /// - Returns [`TensorError::ShapeMismatch`] if existing non-singleton dimensions do not match `target_shape`.
+    pub fn broadcast_to<const T: usize>(
+        &self,
+        target_shape: [usize; T],
+    ) -> Result<Tensor<T>, TensorError> {
+        //NOTE:  Zero-sized dimensions are currently unsupported (20261015-130759)
+        if target_shape.contains(&0) {
+            return Err(TensorError::ZeroSizedDimension {
+                shape: target_shape.to_vec(),
+            });
+        }
+
+        if T < D {
+            return Err(TensorError::RankMismatch {
+                expected: D,
+                provided: T,
+            });
+        }
+
+        let rank_offset = T - D;
+        let mut new_strides = [0; T];
+
+        // Leading prepended dimensions (expanded from implicit 1) have stride 0
+        // (already 0 because of [0; T]). Trailing dimensions are aligned with self.shape
+        for i in 0..D {
+            let target_dim = target_shape[rank_offset + i];
+            let self_dim = self.shape[i];
+
+            if self_dim == target_dim {
+                // If the dimension size is 1, stride is 0 when expanding, or stays same
+                new_strides[rank_offset + i] = if self_dim == 1 { 0 } else { self.strides[i] };
+            } else if self_dim == 1 {
+                // Expanded from 1 to target_dim: zero stride stretches this dimension by repeating
+                // elements
+                new_strides[rank_offset + i] = 0;
+            } else {
+                return Err(TensorError::ShapeMismatch {
+                    op: "broadcast_to",
+                    lhs: self.shape.to_vec(),
+                    rhs: target_shape.to_vec(),
+                });
+            }
+        }
+
+        Ok(Tensor {
             storage: Arc::clone(&self.storage),
-            shape,
-            strides,
+            shape: target_shape,
+            strides: new_strides,
             offset: self.offset,
             device: self.device,
         })
     }
+
+    // -------------------------------------------------------------------------
+    // Internal Helper Functions
+    // -------------------------------------------------------------------------
 
     /// Computes canonical row-major (C-contiguous) strides for the given shape.
     fn compute_strides(shape: &[usize; D]) -> Result<[usize; D], TensorError> {
@@ -1353,6 +1491,134 @@ tensor([[ 1.0000,  4.0000],
 tensor([[ 2.0000,  3.0000],
         [ 5.0000,  6.0000]])";
     assert_eq!(format!("{compacted_slice}"), expected_slice);
+
+    Ok(())
+}
+
+#[test]
+fn test_broadcast_shape() -> Result<(), TensorError> {
+    let s = Tensor::<2>::broadcast_shape(&[2, 3], &[2, 3])?;
+    assert_eq!(s, [2, 3]);
+    let s = Tensor::<3>::broadcast_shape(&[2, 1, 4], &[3, 1])?;
+    assert_eq!(s, [2, 3, 4]);
+    let s = Tensor::<2>::broadcast_shape(&[3], &[2, 3])?;
+    assert_eq!(s, [2, 3]);
+    let s = Tensor::<2>::broadcast_shape(&[], &[2, 2])?;
+    assert_eq!(s, [2, 2]);
+    let err = Tensor::<2>::broadcast_shape::<2, 2, 2>(&[2, 3], &[2, 4]);
+    assert!(matches!(err, Err(TensorError::ShapeMismatch { .. })));
+    let err = Tensor::<2>::broadcast_shape::<2, 2, 3>(&[2, 3], &[2, 3]);
+    assert!(matches!(
+        err,
+        Err(TensorError::RankMismatch {
+            expected: 2,
+            provided: 3
+        })
+    ));
+
+    Ok(())
+}
+
+#[test]
+fn test_broadcast_to_same_shape() -> Result<(), TensorError> {
+    let t = Tensor::from_vec(vec![1.0, 2.0, 3.0, 4.0], [2, 2])?;
+    let b = t.broadcast_to([2, 2])?;
+
+    assert_eq!(b.shape(), &[2, 2]);
+    assert_eq!(b.strides(), &[2, 1]);
+    assert_eq!(b.offset(), 0);
+    assert!(Arc::ptr_eq(&t.storage, &b.storage));
+    Ok(())
+}
+
+#[test]
+fn test_broadcast_to_expansion() -> Result<(), TensorError> {
+    // 1D tensor [3]: [10.0, 20.0, 30.0]
+    let t = Tensor::from_vec(vec![10.0, 20.0, 30.0], [3])?;
+
+    // Broadcast [3] to [2, 3]
+    let b = t.broadcast_to([2, 3])?;
+    assert_eq!(b.shape(), &[2, 3]);
+    assert_eq!(b.strides(), &[0, 1]);
+    assert!(Arc::ptr_eq(&t.storage, &b.storage));
+
+    // Element retrieval across repeated rows
+    assert_eq!(b.get([0, 0])?, 10.0);
+    assert_eq!(b.get([0, 1])?, 20.0);
+    assert_eq!(b.get([0, 2])?, 30.0);
+    assert_eq!(b.get([1, 0])?, 10.0);
+    assert_eq!(b.get([1, 1])?, 20.0);
+    assert_eq!(b.get([1, 2])?, 30.0);
+
+    let expected = "\
+tensor([[ 10.0000,  20.0000,  30.0000],
+        [ 10.0000,  20.0000,  30.0000]])";
+    assert_eq!(format!("{b}"), expected);
+
+    // Iteration over broadcasted tensor traverses repeated elements in row-major order
+    let values: Vec<f32> = b.iter().collect();
+    assert_eq!(values, vec![10.0, 20.0, 30.0, 10.0, 20.0, 30.0]);
+
+    Ok(())
+}
+
+#[test]
+fn test_broadcast_to_singleton_dimension() -> Result<(), TensorError> {
+    // Column vector [3, 1]: [[1.0], [2.0], [3.0]]
+    let t = Tensor::from_vec(vec![1.0, 2.0, 3.0], [3, 1])?;
+
+    // Broadcast to [3, 4]
+    let b = t.broadcast_to([3, 4])?;
+    assert_eq!(b.shape(), &[3, 4]);
+    assert_eq!(b.strides(), &[1, 0]);
+
+    for row in 0..3 {
+        for col in 0..4 {
+            assert_eq!(b.get([row, col])?, (row + 1) as f32);
+        }
+    }
+
+    Ok(())
+}
+
+#[test]
+fn test_broadcast_to_higher_rank() -> Result<(), TensorError> {
+    // 1D tensor [2] -> broadcast to 3D [3, 4, 2]
+    let t = Tensor::from_vec(vec![5.0, 9.0], [2])?;
+    let b = t.broadcast_to([3, 4, 2])?;
+
+    assert_eq!(b.shape(), &[3, 4, 2]);
+    assert_eq!(b.strides(), &[0, 0, 1]);
+
+    assert_eq!(b.get([0, 0, 0])?, 5.0);
+    assert_eq!(b.get([0, 0, 1])?, 9.0);
+    assert_eq!(b.get([2, 3, 0])?, 5.0);
+    assert_eq!(b.get([2, 3, 1])?, 9.0);
+
+    Ok(())
+}
+
+#[test]
+fn test_broadcast_to_errors() -> Result<(), TensorError> {
+    let t = Tensor::from_vec(vec![1.0, 2.0, 3.0, 4.0], [2, 2])?;
+
+    // Incompatible shape: [2, 2] cannot broadcast to [2, 3]
+    let err = t.broadcast_to([2, 3]);
+    assert!(matches!(err, Err(TensorError::ShapeMismatch { .. })));
+
+    // Lower rank: 2D cannot broadcast to 1D
+    let err = t.broadcast_to([4]);
+    assert!(matches!(
+        err,
+        Err(TensorError::RankMismatch {
+            expected: 2,
+            provided: 1
+        })
+    ));
+
+    // Zero-sized dimension in target shape
+    let err = t.broadcast_to([2, 0]);
+    assert!(matches!(err, Err(TensorError::ZeroSizedDimension { .. })));
 
     Ok(())
 }
