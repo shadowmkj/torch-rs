@@ -255,88 +255,69 @@ Directly computing $\text{CrossEntropy}(p, y) = -\sum y_i \log(\text{Softmax}(x_
 
 ---
 
-### Phase 2: Strided Layout Engine & CPU Tensor Core
+### Phase 2: Strided Layout Engine & CPU Tensor Core (Completed / Finalizing)
 
-#### Step 2.1: Strided Indexing Mathematics
-- Implement standard row-major stride generation from any arbitrary dimension shape vector.
-- Implement dimension-swapping math for transpositions and multi-axis permutations.
-- Implement the canonical contiguity validation rule: comparing current strides against the expected standard contiguous strides.
-- Implement multi-dimensional to 1D index resolution supporting non-zero offsets and arbitrary strides.
+#### Step 2.1: Strided Indexing Mathematics [COMPLETED]
+- [x] Standard row-major stride generation (`compute_strides`).
+- [x] Dimension-swapping math for transpositions (`transpose`, `t`).
+- [x] Contiguity validation rule (`is_contiguous`).
+- [x] Multi-dimensional to 1D index resolution supporting non-zero offsets and arbitrary strides (`linear_index`, `get`).
 
-#### Step 2.2: Broadcasting Logic
-- Implement shape alignment and compatibility verification according to NumPy/PyTorch broadcasting conventions:
+#### Step 2.2: Tensor Struct & Element Iteration [COMPLETED]
+- [x] Core `Tensor<const D: usize>` struct backed by `Arc<Storage>` with shape, strides, offset, and device.
+- [x] Scalar row-major iterator (`Iter<'a, D>`) and `IntoIterator` for `&Tensor`.
+- [x] `Tensor<1>::from_iter` constructor for 1D tensors.
+
+#### Step 2.3: Zero-Copy Views & Transformations [COMPLETED]
+- [x] Tensor constructors (`zeros`, `ones`, `rand`, `randn`, `uniform`, `from_vec`, `from_slice`).
+- [x] Zero-copy `transpose(dim0, dim1)`.
+- [x] Zero-copy `slice(dim, start, end)`.
+- [x] Compactness check (`is_compact`) and data compaction (`compaction`).
+- [x] Multi-rank `reshape(new_shape)` with automatic compaction fallback.
+
+#### Step 2.4: Broadcasting Logic [NEXT MILESTONE]
+- [ ] Implement shape alignment and compatibility verification according to NumPy/PyTorch broadcasting conventions:
   - Right-align shape vectors.
   - Pad leading dimensions with size 1.
   - Validate that each dimension either matches or has a size of 1.
-- Implement stride synthesis for broadcasted shapes: setting the stride of any expanded dimension (size changed from 1 to $D$) to zero.
-
-#### Step 2.3: Tensor Memory Structs
-- Construct `TensorImpl`:
-  - Storage buffer wrapped in shared access primitives (`Arc<RwLock<Storage>>`).
-  - Shape vector (`Vec<usize>`).
-  - Stride vector (`Vec<usize>`).
-  - Offset scalar (`usize`).
-  - Target device tag (`Device`).
-  - Gradient tracking flag (`requires_grad: bool`).
-  - Gradient accumulation slot (`RwLock<Option<Tensor>>`).
-  - Backward operation pointer (`Option<Arc<dyn BackwardOp + Send + Sync>>`).
-- Construct `Tensor`:
-  - Newtype pattern wrapping `Arc<TensorImpl>`.
-  - Implements `Clone` (shallow handle copy, zero data duplication).
-
-#### Step 2.4: Tensor Creation & Zero-Copy View Methods
-- Implement constructors:
-  - `zeros(shape, device)`
-  - `ones(shape, device)`
-  - `from_slice(slice, shape, device)`
-  - `randn(shape, mean, std, device)`
-- Implement zero-copy transformations:
-  - `transpose(dim0, dim1)`: Swaps shape and stride entries; returns a new `Tensor` pointing to the exact same storage.
-  - `reshape(new_shape)`: If contiguous, computes new strides directly; if non-contiguous, triggers compaction first.
-  - `slice(dim, start, end)`: Adjusts offset and dimension size.
-  - `broadcast_to(target_shape)`: Returns a new tensor handle with zero-strides on expanded dimensions.
-
-#### Step 2.5: Physical Memory Compaction (`contiguous`)
-- Implement the `contiguous()` method:
-  - Checks if the tensor already satisfies canonical contiguity (if so, returns `self`).
-  - If non-contiguous, allocates a new contiguous storage buffer.
-  - Traverses the logical coordinate space of the strided source, reading values from non-contiguous indices and writing them sequentially into the new buffer.
+- [ ] Implement stride synthesis for broadcasted shapes: setting the stride of any expanded dimension (size changed from 1 to $K$) to zero.
+- [ ] Implement `broadcast_to<const R: usize>(&self, target_shape: [usize; R]) -> Result<Tensor<R>, TensorError>`.
 
 ---
 
-### Phase 3: Primitive CPU Compute Kernels
+### Phase 3: Primitive CPU Compute Kernels (Immediate Next Phase)
 
 #### Step 3.1: Element-wise Unary & Binary Arithmetic
-- Implement CPU kernels for:
-  - Addition, Subtraction, Multiplication, Division.
-  - Invocations over both contiguous and broadcasted strided buffers.
+- [ ] Implement CPU kernels for:
+  - Addition, Subtraction, Multiplication, Division (`add`, `sub`, `mul`, `div`).
+  - Invocations over both contiguous, strided, and zero-stride broadcasted buffers.
   - Parallel acceleration using `rayon` chunk iterators for large buffers.
-- Implement operator overloading traits (`std::ops::{Add, Sub, Mul, Div}`) for `&Tensor` to allow natural arithmetic expressions without consuming tensor ownership.
+- [ ] Implement operator overloading traits (`std::ops::{Add, Sub, Mul, Div}`) for `&Tensor` and `Tensor` to allow natural arithmetic expressions (`a + b`, `&a * &b`).
 
 #### Step 3.2: Activations & Mathematical Functions
-- Implement CPU element-wise activations:
+- [ ] Implement CPU element-wise activations:
   - `relu`: Computes $\max(0, x)$.
   - `sigmoid`: Computes $\frac{1}{1 + e^{-x}}$.
   - `tanh`: Computes hyperbolic tangent.
-  - `exp`, `ln`, `powf`.
+  - `exp`, `ln`, `powf`, `neg`, `abs`.
 
 #### Step 3.3: Reduction Operations
-- Implement multi-dimensional reduction routines:
+- [ ] Implement multi-dimensional reduction routines:
   - `sum(dim, keepdim)`
   - `mean(dim, keepdim)`
   - `max(dim, keepdim)`
-- Support full reduction to scalar tensors when no dimension is specified.
+- [ ] Support full reduction to scalar tensors when no dimension is specified (e.g. `sum_all()`, `mean_all()`).
 
 #### Step 3.4: CPU Matrix Multiplication (GEMM)
-- Implement 2D matrix multiplication (`matmul`):
+- [ ] Implement 2D matrix multiplication (`matmul`):
   - Validate 2D dimension constraints ($[M, K] \times [K, N] \to [M, N]$).
-  - Ensure inputs are contiguous (invoking `.contiguous()` automatically if transposed).
+  - Ensure inputs are contiguous (invoking `.compaction()` automatically if transposed/strided).
   - Integrate `matrixmultiply` crate to execute tiled, multi-threaded CPU GEMM.
-- Implement batched matrix multiplication support for 3D/4D tensors ($[B, M, K] \times [B, K, N] \to [B, M, N]$).
+- [ ] Implement batched matrix multiplication support for 3D/4D tensors ($[B, M, K] \times [B, K, N] \to [B, M, N]$).
 
 ---
 
-### Phase 4: Reverse-Mode Autograd Engine
+### Phase 4: Reverse-Mode Autograd Engine (CPU-First)
 
 #### Step 4.1: The `BackwardOp` Trait Definition
 - Define the `BackwardOp` trait:
@@ -377,85 +358,20 @@ Directly computing $\text{CrossEntropy}(p, y) = -\sum y_i \log(\text{Softmax}(x_
 
 ---
 
-### Phase 5: Metal GPU Backend (macOS Apple Silicon)
+### Phase 5: Neural Network Module API (CPU-First)
 
-#### Step 5.1: Metal Context & Resource Management
-- Conditionally compile under `#[cfg(target_os = "macos")]`.
-- Create a centralized, lazily initialized `MetalContext`:
-  - Queries `MTLDevice::system_default()`.
-  - Instantiates the primary `MTLCommandQueue`.
-  - Manages a pipeline state cache for compiled MSL kernels.
-- Implement shared-memory buffer allocation using `MTLResourceOptions::StorageModeShared`.
-
-#### Step 5.2: Metal Shading Language (MSL) Compute Shaders
-- Author compute kernels in MSL:
-  - Element-wise arithmetic: `kernel void add_arrays(...)`, `sub_arrays`, `mul_arrays`, `div_arrays`.
-  - Activation functions: `relu_array`, `sigmoid_array`, `tanh_array`.
-  - Strided copy and compaction kernels for GPU-side `.contiguous()` operations.
-- Implement threadgroup and threadgrid sizing calculations matching Metal hardware limits (e.g., maximum threads per threadgroup).
-
-#### Step 5.3: Compute Pipeline Encoding & Execution
-- Implement kernel dispatch workflow:
-  - Acquire a command buffer from the command queue.
-  - Create a compute command encoder.
-  - Bind the cached compute pipeline state.
-  - Bind input and output `metal::Buffer` references to buffer slots.
-  - Dispatch threadgroups.
-  - Commit the command buffer and synchronize execution via `wait_until_completed()`.
-
-#### Step 5.4: Apple Metal Performance Shaders (MPS) Integration
-- Use the `objc` crate to bind to Apple's `MetalPerformanceShaders` dynamic library.
-- Interface with `MPSMatrixMultiplication`:
-  - Create `MPSMatrix` descriptors representing contiguous row-major matrices.
-  - Encode matrix multiplication commands directly into the active Metal command buffer.
-  - Leverage Apple Silicon hardware AMX co-processors for high-performance GPU GEMM.
-
-#### Step 5.5: Host-Device Transfers
-- Implement `to_device(Device)` transfers:
-  - `Cpu -> Metal`: Allocate shared Metal buffer and copy host memory into it.
-  - `Metal -> Cpu`: Read contents from the shared buffer back into host `Vec<f32>`.
-
----
-
-### Phase 6: CUDA GPU Backend (NVIDIA Acceleration)
-
-#### Step 6.1: Feature Gating & Context Management
-- Enclose all CUDA-specific modules behind `#[cfg(feature = "cuda")]`.
-- Use `cudarc` to initialize the CUDA driver context and stream on `Device::Cuda(device_id)`.
-- Manage device memory allocations using `CudaSlice<f32>`.
-
-#### Step 6.2: cuBLAS Matrix Multiplication
-- Initialize cuBLAS context via `cudarc::cublas`.
-- Implement matrix multiplication mapping to `cublasSgemm`:
-  - Translate row-major layout to column-major cuBLAS expectations (using $C^T = B^T A^T$ identity).
-  - Ensure input buffers are contiguous prior to invoking the BLAS call.
-
-#### Step 6.3: Custom CUDA Kernels via NVRTC
-- Write CUDA C kernel source code strings for element-wise operations and activations.
-- Use NVRTC (NVIDIA Runtime Compilation) via `cudarc::nvrtc` to compile kernels to PTX at runtime.
-- Cache loaded CUDA modules and functions in a central device manager.
-
-#### Step 6.4: CUDA Memory Transfers
-- Implement device transfers:
-  - `Cpu -> Cuda`: Copy host slice to device VRAM via asynchronous stream copies.
-  - `Cuda -> Cpu`: Synchronize stream and copy VRAM buffer back to host `Vec<f32>`.
-
----
-
-### Phase 7: Neural Network Module API
-
-#### Step 7.1: Learnable Parameters
+#### Step 5.1: Learnable Parameters
 - Implement the `Parameter` struct:
   - Wraps a `Tensor` with `requires_grad = true`.
   - Provides dereferencing to the underlying tensor for seamless use in arithmetic expressions.
 
-#### Step 7.2: The `Module` Trait
+#### Step 5.2: The `Module` Trait
 - Define the standard `Module` trait:
   - `fn forward(&self, input: &Tensor) -> Tensor`
   - `fn parameters(&self) -> Vec<Tensor>`
   - `fn zero_grad(&self)`: Iterates through parameters and clears accumulated gradients.
 
-#### Step 7.3: Common Neural Network Layers
+#### Step 5.3: Common Neural Network Layers
 - **`Linear` Layer**:
   - Contains `weight: Parameter` (shape $[C_{\text{out}}, C_{\text{in}}]$) and optional `bias: Parameter` (shape $[C_{\text{out}}]$).
   - Weight initialization using Kaiming Uniform:
@@ -467,7 +383,7 @@ Directly computing $\text{CrossEntropy}(p, y) = -\sum y_i \log(\text{Softmax}(x_
   - Stores a sequence of boxed `dyn Module` objects.
   - Chaining forward passes where output of layer $i$ becomes input to layer $i+1$.
 
-#### Step 7.4: Loss Functions
+#### Step 5.4: Loss Functions
 - **Mean Squared Error (`mse_loss`)**:
   - Computes $\frac{1}{N} \sum (y_{\text{pred}} - y_{\text{true}})^2$.
 - **Cross-Entropy Loss (`cross_entropy_loss`)**:
@@ -476,28 +392,93 @@ Directly computing $\text{CrossEntropy}(p, y) = -\sum y_i \log(\text{Softmax}(x_
 
 ---
 
-### Phase 8: Optimization Engine & Training Loop
+### Phase 6: Optimization Engine & End-to-End CPU Training Loop
 
-#### Step 8.1: Optimizer Interface
+#### Step 6.1: Optimizer Interface
 - Define an `Optimizer` trait with methods:
   - `step(&mut self)`: Updates parameter weights using accumulated gradients.
   - `zero_grad(&mut self)`: Resets gradient buffers to `None`.
 
-#### Step 8.2: SGD with Momentum
+#### Step 6.2: SGD with Momentum
 - Implement `SGD`:
   - Configurable learning rate $\alpha$ and momentum $\beta$.
   - State tracking: velocity buffers for each parameter.
   - In-place mutation of the parameter's underlying storage buffer.
 
-#### Step 8.3: Adam Optimizer
+#### Step 6.3: Adam Optimizer
 - Implement `Adam`:
   - Parameters: learning rate $\alpha$, $\beta_1$, $\beta_2$, $\epsilon$, and weight decay.
   - State tracking: first moment vector $m$ and second moment vector $v$ for each parameter, along with time step counter $t$.
   - Executes bias-corrected momentum updates directly into storage buffers.
 
-#### Step 8.4: Training Workflow Validation
+#### Step 6.4: Training Workflow Validation
 - Build an integration test training a multi-layer perceptron (MLP) on a non-linear synthetic problem (e.g., XOR classification or sine wave regression).
-- Verify loss strictly decreases across epochs on CPU, Metal, and CUDA backends.
+- Verify loss strictly decreases across epochs entirely on the CPU backend.
+
+---
+
+### Phase 7: GPU Acceleration (Metal Backend for Apple Silicon)
+
+#### Step 7.1: Metal Context & Resource Management
+- Conditionally compile under `#[cfg(target_os = "macos")]`.
+- Create a centralized, lazily initialized `MetalContext`:
+  - Queries `MTLDevice::system_default()`.
+  - Instantiates the primary `MTLCommandQueue`.
+  - Manages a pipeline state cache for compiled MSL kernels.
+- Implement shared-memory buffer allocation using `MTLResourceOptions::StorageModeShared`.
+
+#### Step 7.2: Metal Shading Language (MSL) Compute Shaders
+- Author compute kernels in MSL:
+  - Element-wise arithmetic: `kernel void add_arrays(...)`, `sub_arrays`, `mul_arrays`, `div_arrays`.
+  - Activation functions: `relu_array`, `sigmoid_array`, `tanh_array`.
+  - Strided copy and compaction kernels for GPU-side `.contiguous()` operations.
+- Implement threadgroup and threadgrid sizing calculations matching Metal hardware limits.
+
+#### Step 7.3: Compute Pipeline Encoding & Execution
+- Implement kernel dispatch workflow:
+  - Acquire a command buffer from the command queue.
+  - Create a compute command encoder.
+  - Bind the cached compute pipeline state.
+  - Bind input and output `metal::Buffer` references to buffer slots.
+  - Dispatch threadgroups.
+  - Commit the command buffer and synchronize execution via `wait_until_completed()`.
+
+#### Step 7.4: Apple Metal Performance Shaders (MPS) Integration
+- Use the `objc` crate to bind to Apple's `MetalPerformanceShaders` dynamic library.
+- Interface with `MPSMatrixMultiplication`:
+  - Create `MPSMatrix` descriptors representing contiguous row-major matrices.
+  - Encode matrix multiplication commands directly into the active Metal command buffer.
+  - Leverage Apple Silicon hardware AMX co-processors for high-performance GPU GEMM.
+
+#### Step 7.5: Host-Device Transfers
+- Implement `to_device(Device)` transfers:
+  - `Cpu -> Metal`: Allocate shared Metal buffer and copy host memory into it.
+  - `Metal -> Cpu`: Read contents from the shared buffer back into host `Vec<f32>`.
+
+---
+
+### Phase 8: GPU Acceleration (CUDA Backend for NVIDIA)
+
+#### Step 8.1: Feature Gating & Context Management
+- Enclose all CUDA-specific modules behind `#[cfg(feature = "cuda")]`.
+- Use `cudarc` to initialize the CUDA driver context and stream on `Device::Cuda(device_id)`.
+- Manage device memory allocations using `CudaSlice<f32>`.
+
+#### Step 8.2: cuBLAS Matrix Multiplication
+- Initialize cuBLAS context via `cudarc::cublas`.
+- Implement matrix multiplication mapping to `cublasSgemm`:
+  - Translate row-major layout to column-major cuBLAS expectations (using $C^T = B^T A^T$ identity).
+  - Ensure input buffers are contiguous prior to invoking the BLAS call.
+
+#### Step 8.3: Custom CUDA Kernels via NVRTC
+- Write CUDA C kernel source code strings for element-wise operations and activations.
+- Use NVRTC (NVIDIA Runtime Compilation) via `cudarc::nvrtc` to compile kernels to PTX at runtime.
+- Cache loaded CUDA modules and functions in a central device manager.
+
+#### Step 8.4: CUDA Memory Transfers
+- Implement device transfers:
+  - `Cpu -> Cuda`: Copy host slice to device VRAM via asynchronous stream copies.
+  - `Cuda -> Cpu`: Synchronize stream and copy VRAM buffer back to host `Vec<f32>`.
 
 ---
 
@@ -506,10 +487,10 @@ Directly computing $\text{CrossEntropy}(p, y) = -\sum y_i \log(\text{Softmax}(x_
 | Phase | Milestone Name | Key Theory & Invariants | Target Crates / Tech | Deliverable Checkpoint |
 | :--- | :--- | :--- | :--- | :--- |
 | **Phase 1** | **Setup & Architecture** | Platform isolation, unified error handling, type definitions | `thiserror`, `Cargo.toml` conditional compilation | Compiling workspace with `Device` & `Storage` enums |
-| **Phase 2** | **Strided Tensor Core** | N-D to 1-D projection, canonical strides, zero-copy views, compaction | `std::sync::{Arc, RwLock}`, `rand` | Zero-copy transpose, reshape, broadcast, and `.contiguous()` |
+| **Phase 2** | **Strided Tensor Core** | N-D to 1-D projection, canonical strides, zero-copy views, compaction | `std::sync::{Arc, RwLock}`, `rand` | Zero-copy transpose, reshape, broadcast, and `.compaction()` |
 | **Phase 3** | **CPU Kernels & GEMM** | Cache-friendly BLAS loops, multi-threaded SIMD, reductions | `rayon`, `matrixmultiply` | Fast CPU add, mul, relu, matmul, and sum reduction |
 | **Phase 4** | **Reverse-Mode Autograd** | Dynamic DAG, VJPs, DFS topological sort, cycle avoidance | Interior mutability via `RwLock` | Automated backward pass verified against finite differences |
-| **Phase 5** | **Metal GPU Backend** | Unified memory, MSL compute pipelines, Apple AMX co-processors | `metal`, `objc` (Apple MPS) | Metal-accelerated forward/backward tensor arithmetic |
-| **Phase 6** | **CUDA GPU Backend** | Discrete VRAM, thread warps, cuBLAS GEMM, runtime NVRTC | `cudarc` (optional feature) | CUDA-accelerated tensor arithmetic on NVIDIA GPUs |
-| **Phase 7** | **Neural Network API** | Parameter tracking, weight initialization, modular containers | Layer composition | `nn::Linear`, `nn::Sequential`, activations, cross-entropy |
-| **Phase 8** | **Optimizers & End-to-End** | In-place parameter updates, momentum, bias correction | `optim::SGD`, `optim::Adam` | Trained MLP on non-linear dataset across all backends |
+| **Phase 5** | **Neural Network API** | Parameter tracking, weight initialization, modular containers | Layer composition | `nn::Linear`, `nn::Sequential`, activations, cross-entropy |
+| **Phase 6** | **Optimizers & End-to-End CPU** | In-place parameter updates, momentum, bias correction | `optim::SGD`, `optim::Adam` | Trained MLP on non-linear dataset entirely on CPU |
+| **Phase 7** | **Metal GPU Backend** | Unified memory, MSL compute pipelines, Apple AMX co-processors | `metal`, `objc` (Apple MPS) | Metal-accelerated forward/backward tensor arithmetic |
+| **Phase 8** | **CUDA GPU Backend** | Discrete VRAM, thread warps, cuBLAS GEMM, runtime NVRTC | `cudarc` (optional feature) | CUDA-accelerated tensor arithmetic on NVIDIA GPUs |

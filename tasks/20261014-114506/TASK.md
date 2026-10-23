@@ -1,8 +1,8 @@
 # Add more storage options
 
 - STATUS: OPEN
-- PRIORITY: 100
+- PRIORITY: 10
 - TAGS: core,storage
 
-Right now, only CPU storage and computation is possible
-Add support for GPU (Metal, CUDA, wgpu)
+Right now, only CPU storage and computation is possible Add support for GPU
+(Metal, CUDA, wgpu)

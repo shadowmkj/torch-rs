@@ -1,6 +1,6 @@
 # Tensor Creation & Zero-Copy View Methods
 
-- STATUS: OPEN
+- STATUS: CLOSED
 - PRIORITY: 100
 - TAGS: core,tensor
 
@@ -15,3 +15,6 @@
   - `reshape(new_shape)`: If contiguous, computes new strides directly; if non-contiguous, triggers compaction first.
   - `slice(dim, start, end)`: Adjusts offset and dimension size.
   - `broadcast_to(target_shape)`: Returns a new tensor handle with zero-strides on expanded dimensions.
+
+  The broadcast method has its own task (20261023-053536). Closing this without
+  implementing the broadcast_to method
