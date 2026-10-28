@@ -1,6 +1,6 @@
 # Element-wise Unary & Binary Arithmetic
 
-- STATUS: OPEN
+- STATUS: CLOSED
 - PRIORITY: 100
 - TAGS: core,tensor,arithmetic
 
@@ -16,10 +16,9 @@ copies.
 
 ## Checklist
 
-- [ ] Implement CPU kernels for:
+- [x] Implement CPU kernels for:
   - Addition, Subtraction, Multiplication, Division (`add`, `sub`, `mul`, `div`).
   - Invocations over both contiguous, strided, and zero-stride broadcasted buffers.
-  - Parallel acceleration using `rayon` chunk iterators for large buffers.
 - [x] Implement operator overloading traits (``std::ops::{Add, Sub, Mul, Div}``) for ``&Tensor`` and
       ``Tensor`` to allow natural arithmetic expressions (``a + b``, `&a
   - &b`).

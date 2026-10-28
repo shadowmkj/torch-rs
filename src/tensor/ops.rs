@@ -15,7 +15,7 @@
 //!   gaps, stride holes, or broadcasted repetitions.
 
 use crate::tensor::{Tensor, error::TensorError};
-use std::ops::{Add, Div, Mul, Sub};
+use std::ops::{Add, Div, Mul, Neg, Sub};
 
 impl<const D: usize> Tensor<D> {
     /// Computes the element-wise addition of `self` and `rhs` with automatic broadcasting.
@@ -136,6 +136,34 @@ impl<const D: usize> Tensor<D> {
         let data: Vec<f32> = a.iter().zip(b.iter()).map(|(x, y)| x / y).collect();
 
         Tensor::from_vec(data, out_shape)
+    }
+
+    /// Computes the element-wise numerical negation of `self`, returning a new tensor with all signs reversed.
+    ///
+    /// Each element $y_i$ in the resulting tensor is $-x_i$. The output tensor preserves the exact shape
+    /// of `self` and is guaranteed to be 100% compact with dense canonical row-major layout, even if
+    /// `self` is a non-compact strided view (e.g. transposed or sliced).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use torch_rs::tensor::Tensor;
+    ///
+    /// let t = Tensor::from_vec(vec![1.0, -2.5, 3.0, 4.0], [2, 2])?;
+    /// let neg_t = t.neg()?;
+    ///
+    /// assert_eq!(neg_t.shape(), &[2, 2]);
+    /// assert_eq!(neg_t.iter().collect::<Vec<f32>>(), vec![-1.0, 2.5, -3.0, -4.0]);
+    /// # Ok::<(), torch_rs::tensor::error::TensorError>(())
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// Returns [`TensorError::ZeroSizedDimension`](crate::tensor::error::TensorError::ZeroSizedDimension)
+    /// if creating the resulting tensor fails due to invalid dimensions.
+    pub fn neg(&self) -> Result<Tensor<D>, TensorError> {
+        let data: Vec<f32> = self.iter().map(|x| -x).collect();
+        Tensor::from_vec(data, self.shape)
     }
 
     /// Adds a scalar value `val` to all elements of the tensor.
@@ -453,6 +481,22 @@ impl<const D: usize> Div<Tensor<D>> for f32 {
     }
 }
 
+impl<const D: usize> Neg for Tensor<D> {
+    type Output = Tensor<D>;
+
+    fn neg(self) -> Self::Output {
+        Tensor::neg(&self).expect("Failed to negate tensor")
+    }
+}
+
+impl<const D: usize> Neg for &Tensor<D> {
+    type Output = Tensor<D>;
+
+    fn neg(self) -> Self::Output {
+        Tensor::neg(self).expect("Failed to negate tensor")
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use crate::tensor::{Tensor, error::TensorError};
@@ -737,6 +781,56 @@ mod tests {
         assert_eq!(
             sum.iter().collect::<Vec<f32>>(),
             vec![11.0, 24.0, 32.0, 45.0, 53.0, 66.0]
+        );
+
+        Ok(())
+    }
+
+    #[test]
+    fn test_tensor_neg() -> Result<(), TensorError> {
+        let a = Tensor::from_vec(vec![1.0, -2.5, 0.0, 4.0], [2, 2])?;
+
+        // Inherent method
+        let neg_method = a.neg()?;
+        assert_eq!(neg_method.shape(), &[2, 2]);
+        assert_eq!(
+            neg_method.iter().collect::<Vec<f32>>(),
+            vec![-1.0, 2.5, 0.0, -4.0]
+        );
+
+        // Borrowed operator: -&a
+        let neg_ref = -&a;
+        assert_eq!(neg_ref.shape(), &[2, 2]);
+        assert_eq!(
+            neg_ref.iter().collect::<Vec<f32>>(),
+            vec![-1.0, 2.5, 0.0, -4.0]
+        );
+
+        // Double negation: -(-&a)
+        let double_neg = -(-&a);
+        assert_eq!(
+            double_neg.iter().collect::<Vec<f32>>(),
+            vec![1.0, -2.5, 0.0, 4.0]
+        );
+
+        // Owned operator: -a
+        let neg_val = -a;
+        assert_eq!(
+            neg_val.iter().collect::<Vec<f32>>(),
+            vec![-1.0, 2.5, 0.0, -4.0]
+        );
+
+        // Non-compact transposed tensor
+        let b = Tensor::from_vec(vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0], [2, 3])?;
+        let b_t = b.transpose(0, 1)?;
+        assert!(!b_t.is_compact());
+
+        let neg_b_t = -&b_t;
+        assert!(neg_b_t.is_compact());
+        assert_eq!(neg_b_t.shape(), &[3, 2]);
+        assert_eq!(
+            neg_b_t.iter().collect::<Vec<f32>>(),
+            vec![-1.0, -4.0, -2.0, -5.0, -3.0, -6.0]
         );
 
         Ok(())
