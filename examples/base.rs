@@ -1,20 +1,16 @@
 use torch_rs::tensor::Tensor;
 
 fn main() -> anyhow::Result<()> {
-    let _t = Tensor::from_vec(vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0], [3, 2])?;
+    let a = Tensor::from_vec(vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0], [3, 2])?;
+    let b = Tensor::from_vec(vec![10.0, 10.0, 10.0, 10.0, 10.0, 10.0], [3, 2])?;
 
-    let random = Tensor::normal(100f32, 20f32, [2, 2, 12, 4, 8])?;
+    println!("a = {}", a);
+    println!("b = {}", b);
 
-    let _reshaped = random.reshape([32, 12, 4])?;
-    let mean = random.iter().sum::<f32>() / random.numel() as f32;
+    let chained_ops = (&a + &b) * 2.0 - 5.0;
+    println!("chained with operators:\n{}", chained_ops);
 
-    // println!("base = {}", random);
-    // println!("reshaped = {}", reshaped);
-    // println!("linear = {}", linear);
-    println!("mean = {}", mean);
-    for i in &random {
-        println!("{}", i);
-    }
-
+    let chained_methods: Tensor<2> = a.add(&b)?.mul_scalar(2.0)?.sub_scalar(5.0)?;
+    println!("chained with methods:\n{}", chained_methods);
     Ok(())
 }

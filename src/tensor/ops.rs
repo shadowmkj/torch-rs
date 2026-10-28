@@ -15,6 +15,7 @@
 //!   gaps, stride holes, or broadcasted repetitions.
 
 use crate::tensor::{Tensor, error::TensorError};
+use std::ops::{Add, Div, Mul, Sub};
 
 impl<const D: usize> Tensor<D> {
     /// Computes the element-wise addition of `self` and `rhs` with automatic broadcasting.
@@ -136,11 +137,325 @@ impl<const D: usize> Tensor<D> {
 
         Tensor::from_vec(data, out_shape)
     }
+
+    /// Adds a scalar value `val` to all elements of the tensor.
+    pub fn add_scalar(&self, val: f32) -> Result<Tensor<D>, TensorError> {
+        let data: Vec<f32> = self.iter().map(|x| x + val).collect();
+        Tensor::from_vec(data, self.shape)
+    }
+
+    /// Subtracts a scalar value `val` from all elements of the tensor.
+    pub fn sub_scalar(&self, val: f32) -> Result<Tensor<D>, TensorError> {
+        let data: Vec<f32> = self.iter().map(|x| x - val).collect();
+        Tensor::from_vec(data, self.shape)
+    }
+
+    /// Multiplies all elements of the tensor by a scalar value `val`.
+    pub fn mul_scalar(&self, val: f32) -> Result<Tensor<D>, TensorError> {
+        let data: Vec<f32> = self.iter().map(|x| x * val).collect();
+        Tensor::from_vec(data, self.shape)
+    }
+
+    /// Divides all elements of the tensor by a scalar value `val`.
+    pub fn div_scalar(&self, val: f32) -> Result<Tensor<D>, TensorError> {
+        let data: Vec<f32> = self.iter().map(|x| x / val).collect();
+        Tensor::from_vec(data, self.shape)
+    }
+}
+
+// &Tensor<D> + &Tensor<D>
+impl<const D: usize> Add<&Tensor<D>> for &Tensor<D> {
+    type Output = Tensor<D>;
+
+    fn add(self, rhs: &Tensor<D>) -> Self::Output {
+        Tensor::add(self, rhs).expect("Tensor addition failed: shape or device mismatch")
+    }
+}
+
+// Tensor<D> + &Tensor<D>
+impl<const D: usize> Add<&Tensor<D>> for Tensor<D> {
+    type Output = Tensor<D>;
+
+    fn add(self, rhs: &Tensor<D>) -> Self::Output {
+        Tensor::add(&self, rhs).expect("Tensor addition failed: shape or device mismatch")
+    }
+}
+
+// &Tensor<D> + Tensor<D>
+impl<const D: usize> Add<Tensor<D>> for &Tensor<D> {
+    type Output = Tensor<D>;
+
+    fn add(self, rhs: Tensor<D>) -> Self::Output {
+        Tensor::add(self, &rhs).expect("Tensor addition failed: shape or device mismatch")
+    }
+}
+
+// Tensor<D> + Tensor<D>
+impl<const D: usize> Add<Tensor<D>> for Tensor<D> {
+    type Output = Tensor<D>;
+
+    fn add(self, rhs: Tensor<D>) -> Self::Output {
+        Tensor::add(&self, &rhs).expect("Tensor addition failed: shape or device mismatch")
+    }
+}
+
+// &Tensor<D> - &Tensor<D>
+impl<const D: usize> Sub<&Tensor<D>> for &Tensor<D> {
+    type Output = Tensor<D>;
+
+    fn sub(self, rhs: &Tensor<D>) -> Self::Output {
+        Tensor::sub(self, rhs).expect("Tensor subtraction failed: shape or device mismatch")
+    }
+}
+
+// Tensor<D> - &Tensor<D>
+impl<const D: usize> Sub<&Tensor<D>> for Tensor<D> {
+    type Output = Tensor<D>;
+
+    fn sub(self, rhs: &Tensor<D>) -> Self::Output {
+        Tensor::sub(&self, rhs).expect("Tensor subtraction failed: shape or device mismatch")
+    }
+}
+
+// &Tensor<D> - Tensor<D>
+impl<const D: usize> Sub<Tensor<D>> for &Tensor<D> {
+    type Output = Tensor<D>;
+
+    fn sub(self, rhs: Tensor<D>) -> Self::Output {
+        Tensor::sub(self, &rhs).expect("Tensor subtraction failed: shape or device mismatch")
+    }
+}
+
+// Tensor<D> - Tensor<D>
+impl<const D: usize> Sub<Tensor<D>> for Tensor<D> {
+    type Output = Tensor<D>;
+
+    fn sub(self, rhs: Tensor<D>) -> Self::Output {
+        Tensor::sub(&self, &rhs).expect("Tensor subtraction failed: shape or device mismatch")
+    }
+}
+
+// &Tensor<D> * &Tensor<D>
+impl<const D: usize> Mul<&Tensor<D>> for &Tensor<D> {
+    type Output = Tensor<D>;
+
+    fn mul(self, rhs: &Tensor<D>) -> Self::Output {
+        Tensor::mul(self, rhs).expect("Tensor multiplication failed: shape or device mismatch")
+    }
+}
+
+// Tensor<D> * &Tensor<D>
+impl<const D: usize> Mul<&Tensor<D>> for Tensor<D> {
+    type Output = Tensor<D>;
+
+    fn mul(self, rhs: &Tensor<D>) -> Self::Output {
+        Tensor::mul(&self, rhs).expect("Tensor multiplication failed: shape or device mismatch")
+    }
+}
+
+// &Tensor<D> * Tensor<D>
+impl<const D: usize> Mul<Tensor<D>> for &Tensor<D> {
+    type Output = Tensor<D>;
+
+    fn mul(self, rhs: Tensor<D>) -> Self::Output {
+        Tensor::mul(self, &rhs).expect("Tensor multiplication failed: shape or device mismatch")
+    }
+}
+
+// Tensor<D> * Tensor<D>
+impl<const D: usize> Mul<Tensor<D>> for Tensor<D> {
+    type Output = Tensor<D>;
+
+    fn mul(self, rhs: Tensor<D>) -> Self::Output {
+        Tensor::mul(&self, &rhs).expect("Tensor multiplication failed: shape or device mismatch")
+    }
+}
+
+// &Tensor<D> / &Tensor<D>
+impl<const D: usize> Div<&Tensor<D>> for &Tensor<D> {
+    type Output = Tensor<D>;
+
+    fn div(self, rhs: &Tensor<D>) -> Self::Output {
+        Tensor::div(self, rhs).expect("Tensor division failed: shape or device mismatch")
+    }
+}
+
+// Tensor<D> / &Tensor<D>
+impl<const D: usize> Div<&Tensor<D>> for Tensor<D> {
+    type Output = Tensor<D>;
+
+    fn div(self, rhs: &Tensor<D>) -> Self::Output {
+        Tensor::div(&self, rhs).expect("Tensor division failed: shape or device mismatch")
+    }
+}
+
+// &Tensor<D> / Tensor<D>
+impl<const D: usize> Div<Tensor<D>> for &Tensor<D> {
+    type Output = Tensor<D>;
+
+    fn div(self, rhs: Tensor<D>) -> Self::Output {
+        Tensor::div(self, &rhs).expect("Tensor division failed: shape or device mismatch")
+    }
+}
+
+// Tensor<D> / Tensor<D>
+impl<const D: usize> Div<Tensor<D>> for Tensor<D> {
+    type Output = Tensor<D>;
+
+    fn div(self, rhs: Tensor<D>) -> Self::Output {
+        Tensor::div(&self, &rhs).expect("Tensor division failed: shape or device mismatch")
+    }
+}
+
+// Tensor + f32 and &Tensor + f32
+impl<const D: usize> Add<f32> for &Tensor<D> {
+    type Output = Tensor<D>;
+
+    fn add(self, rhs: f32) -> Self::Output {
+        self.add_scalar(rhs)
+            .expect("Failed to add scalar to Tensor")
+    }
+}
+
+impl<const D: usize> Add<f32> for Tensor<D> {
+    type Output = Tensor<D>;
+
+    fn add(self, rhs: f32) -> Self::Output {
+        self.add_scalar(rhs)
+            .expect("Failed to add scalar to Tensor")
+    }
+}
+
+impl<const D: usize> Add<&Tensor<D>> for f32 {
+    type Output = Tensor<D>;
+
+    fn add(self, rhs: &Tensor<D>) -> Self::Output {
+        rhs.add_scalar(self)
+            .expect("Failed to add scalar to Tensor")
+    }
+}
+
+impl<const D: usize> Add<Tensor<D>> for f32 {
+    type Output = Tensor<D>;
+
+    fn add(self, rhs: Tensor<D>) -> Self::Output {
+        rhs.add_scalar(self)
+            .expect("Failed to add scalar to Tensor")
+    }
+}
+
+// Tensor - f32 and &Tensor - f32
+impl<const D: usize> Sub<f32> for &Tensor<D> {
+    type Output = Tensor<D>;
+
+    fn sub(self, rhs: f32) -> Self::Output {
+        self.sub_scalar(rhs)
+            .expect("Failed to subtract scalar from Tensor")
+    }
+}
+
+impl<const D: usize> Sub<f32> for Tensor<D> {
+    type Output = Tensor<D>;
+
+    fn sub(self, rhs: f32) -> Self::Output {
+        self.sub_scalar(rhs)
+            .expect("Failed to subtract scalar from Tensor")
+    }
+}
+
+impl<const D: usize> Sub<&Tensor<D>> for f32 {
+    type Output = Tensor<D>;
+
+    fn sub(self, rhs: &Tensor<D>) -> Self::Output {
+        let data: Vec<f32> = rhs.iter().map(|x| self - x).collect();
+        Tensor::from_vec(data, rhs.shape).expect("Failed to subtract Tensor from scalar")
+    }
+}
+
+impl<const D: usize> Sub<Tensor<D>> for f32 {
+    type Output = Tensor<D>;
+
+    fn sub(self, rhs: Tensor<D>) -> Self::Output {
+        self - &rhs
+    }
+}
+
+// Tensor * f32 and &Tensor * f32
+impl<const D: usize> Mul<f32> for &Tensor<D> {
+    type Output = Tensor<D>;
+
+    fn mul(self, rhs: f32) -> Self::Output {
+        self.mul_scalar(rhs)
+            .expect("Failed to multiply Tensor by scalar")
+    }
+}
+
+impl<const D: usize> Mul<f32> for Tensor<D> {
+    type Output = Tensor<D>;
+
+    fn mul(self, rhs: f32) -> Self::Output {
+        self.mul_scalar(rhs)
+            .expect("Failed to multiply Tensor by scalar")
+    }
+}
+
+impl<const D: usize> Mul<&Tensor<D>> for f32 {
+    type Output = Tensor<D>;
+
+    fn mul(self, rhs: &Tensor<D>) -> Self::Output {
+        rhs.mul_scalar(self)
+            .expect("Failed to multiply scalar by Tensor")
+    }
+}
+
+impl<const D: usize> Mul<Tensor<D>> for f32 {
+    type Output = Tensor<D>;
+
+    fn mul(self, rhs: Tensor<D>) -> Self::Output {
+        rhs.mul_scalar(self)
+            .expect("Failed to multiply scalar by Tensor")
+    }
+}
+
+// Tensor / f32 and &Tensor / f32
+impl<const D: usize> Div<f32> for &Tensor<D> {
+    type Output = Tensor<D>;
+
+    fn div(self, rhs: f32) -> Self::Output {
+        self.div_scalar(rhs)
+            .expect("Failed to divide Tensor by scalar")
+    }
+}
+
+impl<const D: usize> Div<f32> for Tensor<D> {
+    type Output = Tensor<D>;
+
+    fn div(self, rhs: f32) -> Self::Output {
+        self.div_scalar(rhs)
+            .expect("Failed to divide Tensor by scalar")
+    }
+}
+
+impl<const D: usize> Div<&Tensor<D>> for f32 {
+    type Output = Tensor<D>;
+
+    fn div(self, rhs: &Tensor<D>) -> Self::Output {
+        let data: Vec<f32> = rhs.iter().map(|x| self / x).collect();
+        Tensor::from_vec(data, rhs.shape).expect("Failed to divide scalar by Tensor")
+    }
+}
+
+impl<const D: usize> Div<Tensor<D>> for f32 {
+    type Output = Tensor<D>;
+
+    fn div(self, rhs: Tensor<D>) -> Self::Output {
+        self / &rhs
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use crate::tensor::{Tensor, error::TensorError};
 
     #[test]
     fn test_tensor_add_same_shape() -> Result<(), TensorError> {
@@ -159,7 +474,7 @@ mod tests {
         // [2, 3] + [3] -> [2, 3]
         let a = Tensor::from_vec(vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0], [2, 3])?;
         let b = Tensor::from_vec(vec![10.0, 20.0, 30.0], [3])?;
-        let sum = a.add(&b)?;
+        let sum: Tensor<2> = a.add(&b)?;
 
         assert_eq!(sum.shape(), &[2, 3]);
         let expected = vec![11.0, 22.0, 33.0, 14.0, 25.0, 36.0];
@@ -239,6 +554,189 @@ mod tests {
         assert_eq!(
             res_bcast.iter().collect::<Vec<f32>>(),
             vec![5.0, 2.0, 15.0, 4.0]
+        );
+
+        Ok(())
+    }
+
+    #[test]
+    fn test_std_ops_arithmetic() -> Result<(), TensorError> {
+        let a = Tensor::from_vec(vec![10.0, 20.0, 30.0, 40.0], [2, 2])?;
+        let b = Tensor::from_vec(vec![1.0, 2.0, 3.0, 4.0], [2, 2])?;
+
+        // &Tensor + &Tensor, Tensor + &Tensor, &Tensor + Tensor, Tensor + Tensor
+        let add_ref_ref = &a + &b;
+        let add_val_ref = a.clone() + &b;
+        let add_ref_val = &a + b.clone();
+        let add_val_val = a.clone() + b.clone();
+        let expected_add = vec![11.0, 22.0, 33.0, 44.0];
+        assert_eq!(add_ref_ref.iter().collect::<Vec<f32>>(), expected_add);
+        assert_eq!(add_val_ref.iter().collect::<Vec<f32>>(), expected_add);
+        assert_eq!(add_ref_val.iter().collect::<Vec<f32>>(), expected_add);
+        assert_eq!(add_val_val.iter().collect::<Vec<f32>>(), expected_add);
+
+        // Sub
+        let sub_ref_ref = &a - &b;
+        let sub_val_ref = a.clone() - &b;
+        let sub_ref_val = &a - b.clone();
+        let sub_val_val = a.clone() - b.clone();
+        let expected_sub = vec![9.0, 18.0, 27.0, 36.0];
+        assert_eq!(sub_ref_ref.iter().collect::<Vec<f32>>(), expected_sub);
+        assert_eq!(sub_val_ref.iter().collect::<Vec<f32>>(), expected_sub);
+        assert_eq!(sub_ref_val.iter().collect::<Vec<f32>>(), expected_sub);
+        assert_eq!(sub_val_val.iter().collect::<Vec<f32>>(), expected_sub);
+
+        // Mul
+        let mul_ref_ref = &a * &b;
+        let mul_val_ref = a.clone() * &b;
+        let mul_ref_val = &a * b.clone();
+        let mul_val_val = a.clone() * b.clone();
+        let expected_mul = vec![10.0, 40.0, 90.0, 160.0];
+        assert_eq!(mul_ref_ref.iter().collect::<Vec<f32>>(), expected_mul);
+        assert_eq!(mul_val_ref.iter().collect::<Vec<f32>>(), expected_mul);
+        assert_eq!(mul_ref_val.iter().collect::<Vec<f32>>(), expected_mul);
+        assert_eq!(mul_val_val.iter().collect::<Vec<f32>>(), expected_mul);
+
+        // Div
+        let div_ref_ref = &a / &b;
+        let div_val_ref = a.clone() / &b;
+        let div_ref_val = &a / b.clone();
+        let div_val_val = a.clone() / b;
+        let expected_div = vec![10.0, 10.0, 10.0, 10.0];
+        assert_eq!(div_ref_ref.iter().collect::<Vec<f32>>(), expected_div);
+        assert_eq!(div_val_ref.iter().collect::<Vec<f32>>(), expected_div);
+        assert_eq!(div_ref_val.iter().collect::<Vec<f32>>(), expected_div);
+        assert_eq!(div_val_val.iter().collect::<Vec<f32>>(), expected_div);
+
+        Ok(())
+    }
+
+    #[test]
+    fn test_std_ops_scalar() -> Result<(), TensorError> {
+        let a = Tensor::from_vec(vec![1.0, 2.0, 3.0, 4.0], [2, 2])?;
+
+        // Add scalar
+        let res = &a + 10.0;
+        assert_eq!(
+            res.iter().collect::<Vec<f32>>(),
+            vec![11.0, 12.0, 13.0, 14.0]
+        );
+        let res = 10.0 + &a;
+        assert_eq!(
+            res.iter().collect::<Vec<f32>>(),
+            vec![11.0, 12.0, 13.0, 14.0]
+        );
+        let res = a.clone() + 10.0;
+        assert_eq!(
+            res.iter().collect::<Vec<f32>>(),
+            vec![11.0, 12.0, 13.0, 14.0]
+        );
+        let res = 10.0 + a.clone();
+        assert_eq!(
+            res.iter().collect::<Vec<f32>>(),
+            vec![11.0, 12.0, 13.0, 14.0]
+        );
+
+        // Sub scalar
+        let res = &a - 1.0;
+        assert_eq!(res.iter().collect::<Vec<f32>>(), vec![0.0, 1.0, 2.0, 3.0]);
+        let res = 10.0 - &a;
+        assert_eq!(res.iter().collect::<Vec<f32>>(), vec![9.0, 8.0, 7.0, 6.0]);
+        let res = a.clone() - 1.0;
+        assert_eq!(res.iter().collect::<Vec<f32>>(), vec![0.0, 1.0, 2.0, 3.0]);
+        let res = 10.0 - a.clone();
+        assert_eq!(res.iter().collect::<Vec<f32>>(), vec![9.0, 8.0, 7.0, 6.0]);
+
+        // Mul scalar
+        let res = &a * 2.0;
+        assert_eq!(res.iter().collect::<Vec<f32>>(), vec![2.0, 4.0, 6.0, 8.0]);
+        let res = 2.0 * &a;
+        assert_eq!(res.iter().collect::<Vec<f32>>(), vec![2.0, 4.0, 6.0, 8.0]);
+        let res = a.clone() * 2.0;
+        assert_eq!(res.iter().collect::<Vec<f32>>(), vec![2.0, 4.0, 6.0, 8.0]);
+        let res = 2.0 * a.clone();
+        assert_eq!(res.iter().collect::<Vec<f32>>(), vec![2.0, 4.0, 6.0, 8.0]);
+
+        // Div scalar
+        let res = &a / 2.0;
+        assert_eq!(res.iter().collect::<Vec<f32>>(), vec![0.5, 1.0, 1.5, 2.0]);
+        let res = 12.0 / &a;
+        assert_eq!(res.iter().collect::<Vec<f32>>(), vec![12.0, 6.0, 4.0, 3.0]);
+        let res = a.clone() / 2.0;
+        assert_eq!(res.iter().collect::<Vec<f32>>(), vec![0.5, 1.0, 1.5, 2.0]);
+        let res = 12.0 / a;
+        assert_eq!(res.iter().collect::<Vec<f32>>(), vec![12.0, 6.0, 4.0, 3.0]);
+
+        Ok(())
+    }
+
+    #[test]
+    fn test_std_ops_same_rank_broadcasting() -> Result<(), TensorError> {
+        let a = Tensor::from_vec(vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0], [2, 3])?;
+        let b = Tensor::from_vec(vec![10.0, 20.0, 30.0], [1, 3])?;
+
+        let res = &a + &b;
+        assert_eq!(res.shape(), &[2, 3]);
+        assert_eq!(
+            res.iter().collect::<Vec<f32>>(),
+            vec![11.0, 22.0, 33.0, 14.0, 25.0, 36.0]
+        );
+        Ok(())
+    }
+
+    #[test]
+    #[should_panic(expected = "Tensor addition failed")]
+    fn test_std_ops_shape_mismatch() {
+        let a = Tensor::from_vec(vec![1.0, 2.0, 3.0, 4.0], [2, 2]).unwrap();
+        let b = Tensor::from_vec(vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0], [2, 3]).unwrap();
+
+        let _ = &a + &b;
+    }
+
+    #[test]
+    fn test_div_by_zero() -> Result<(), TensorError> {
+        let a = Tensor::from_vec(vec![1.0, -2.0, 0.0], [3])?;
+        let b = Tensor::from_vec(vec![0.0, 0.0, 0.0], [3])?;
+
+        let res = &a / &b;
+        let data: Vec<f32> = res.iter().collect();
+        assert_eq!(data[0], f32::INFINITY);
+        assert_eq!(data[1], f32::NEG_INFINITY);
+        assert!(data[2].is_nan());
+
+        let res_scalar = &a / 0.0;
+        let data_scalar: Vec<f32> = res_scalar.iter().collect();
+        assert_eq!(data_scalar[0], f32::INFINITY);
+        assert_eq!(data_scalar[1], f32::NEG_INFINITY);
+        assert!(data_scalar[2].is_nan());
+
+        Ok(())
+    }
+
+    #[test]
+    fn test_arithmetic_produces_compact_output() -> Result<(), TensorError> {
+        // Create non-compact transposed tensor
+        let a = Tensor::from_vec(vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0], [2, 3])?;
+        let a_t = a.transpose(0, 1)?;
+        assert!(!a_t.is_compact());
+
+        let b = Tensor::from_vec(vec![10.0, 20.0, 30.0, 40.0, 50.0, 60.0], [3, 2])?;
+        assert!(b.is_compact());
+
+        let sum = &a_t + &b;
+        assert!(sum.is_compact());
+        assert_eq!(sum.shape(), &[3, 2]);
+        // a_t elements row-major:
+        // [1, 4]
+        // [2, 5]
+        // [3, 6]
+        // + b:
+        // [10, 20]
+        // [30, 40]
+        // [50, 60]
+        assert_eq!(
+            sum.iter().collect::<Vec<f32>>(),
+            vec![11.0, 24.0, 32.0, 45.0, 53.0, 66.0]
         );
 
         Ok(())

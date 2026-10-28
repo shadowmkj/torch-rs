@@ -20,6 +20,6 @@ copies.
   - Addition, Subtraction, Multiplication, Division (`add`, `sub`, `mul`, `div`).
   - Invocations over both contiguous, strided, and zero-stride broadcasted buffers.
   - Parallel acceleration using `rayon` chunk iterators for large buffers.
-- [ ] Implement operator overloading traits (``std::ops::{Add, Sub, Mul, Div}``) for ``&Tensor`` and
+- [x] Implement operator overloading traits (``std::ops::{Add, Sub, Mul, Div}``) for ``&Tensor`` and
       ``Tensor`` to allow natural arithmetic expressions (``a + b``, `&a
   - &b`).
