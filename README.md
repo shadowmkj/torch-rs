@@ -1,19 +1,32 @@
 # torch-rs 🦀🔥
 
-> *"How bad could it be to build a Neural Network library from scratch?"*
+> _"How bad could it be to build a Neural Network library from scratch?"_
 
-**torch-rs** is an educational, high-performance machine learning library written from scratch in Rust. It explores tensor computation, strided memory layouts, automatic differentiation (autograd), and multi-hardware backends (CPU, Apple Silicon Metal, and NVIDIA CUDA) from first principles.
+**torch-rs** is an educational, high-performance machine learning library written from scratch in
+Rust. It explores tensor computation, strided memory layouts, automatic differentiation (autograd),
+and multi-hardware backends (CPU, Apple Silicon Metal, and NVIDIA CUDA) from first principles.
 
 ---
 
 ## ⚡ Features Implemented So Far
 
-- **Compile-Time Rank Verification**: Built with modern Rust const generics (`Tensor<const D: usize>`), ensuring rank mismatches are caught by the compiler before code ever runs.
-- **Strided Layout Engine**: Foundation for zero-copy views (`transpose`, `slice`, and `broadcast_to`) using stride arithmetic over shared memory (`Arc<Storage>`).
-- **Stack-Allocated Metadata**: Shapes and strides are stored as fixed-size stack arrays `[usize; D]`, eliminating dynamic heap allocations for tensor handles.
-- **Actionable Diagnostics**: Structured domain errors via `thiserror` that report exact shapes, axes, and element counts.
+- **Compile-Time Rank Verification**: Built with modern Rust const generics (`Tensor<const D:
+  usize>`), ensuring rank mismatches are caught by the compiler before code ever runs.
+- **Strided Layout Engine & Zero-Copy Views**: Zero-copy `transpose` / `t`, `slice`, `reshape`, and
+  `broadcast_to` using stride arithmetic over shared memory (`Arc<Storage>`), alongside
+  `is_contiguous`, `is_compact`, `compaction`, and strided row-major `iter`.
+- **Tensor Initializers & Distributions**: `from_vec`, `from_slice`, `from_iter`, `zeros`, `ones`,
+  plus uniform (`rand`, `uniform`) and Gaussian (`randn`, `normal`) PRNG factories (with seeded
+  variants).
+- **Broadcasted Arithmetic & Operators**: Element-wise `add`, `sub`, `mul`, `div`, `neg`, and scalar
+  operations with full Rust operator overloading (`+`, `-`, `*`, `/`, `-`).
+- **N-Dimensional Matrix Multiplication & Activations**: Generalized `matmul` (supporting 1D
+  dot/matrix-vector products, 2D matrices, and batched ND broadcasting) and `relu` activation.
+- **Stack-Allocated Metadata & Diagnostics**: Shapes and strides stored as fixed-size stack arrays
+  `[usize; D]`, PyTorch-style `Display` formatting, and structured `TensorError` diagnostics via
+  `thiserror`.
 
-> Yeah.. This is nowhere near a neural network library (yet!)
+> Forward tensor computation and `relu` are working — reductions, autograd, and layers are next!
 
 ---
 
@@ -26,25 +39,25 @@ Add `torch-rs` to your `Cargo.toml`:
 torch-rs = { path = "." }
 ```
 
-All it can do now is create tensors, and index them.
-
-### Creating Tensors & Indexing
+### Creating Tensors, Matmul & Activations
 
 ```rust
 use torch_rs::tensor::Tensor;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    // Create a 2D tensor (2 rows, 3 columns) from raw data
-    let data = vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0];
-    let tensor = Tensor::from_vec(data, [2, 3])?;
+    // Create a 2D input tensor and weights
+    let x = Tensor::from_vec(vec![1.0, -2.0, 3.0, 4.0], [2, 2])?;
+    let w = Tensor::from_vec(vec![0.5, 1.0, -1.0, 2.0], [2, 2])?;
+    let bias = Tensor::from_vec(vec![0.1, -0.1], [1, 2])?;
 
-    // Create tensors filled with zeros or ones
-    let zeros = Tensor::zeros([2, 3])?;
-    let ones = Tensor::ones([2, 3])?;
+    // Matrix multiply with transposed weights, broadcast-add bias, and apply ReLU
+    let linear: Tensor<2> = x.matmul(&w.t()?)?;
+    let out = (&linear + &bias).relu()?;
 
     // Multi-dimensional coordinate to flat storage indexing
-    let flat_idx = tensor.linear_index([1, 2])?;
-    assert_eq!(flat_idx, 5);
+    let flat_idx = x.linear_index([1, 1])?;
+    assert_eq!(flat_idx, 3);
+    assert_eq!(out.shape(), &[2, 2]);
 
     Ok(())
 }
@@ -55,16 +68,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 ## 🛠️ Development & Testing
 
 Run all unit tests:
+
 ```bash
 cargo test
 ```
 
 Generate and view documentation:
+
 ```bash
 cargo doc --no-deps --open
 ```
 
 Run the example runner:
+
 ```bash
 cargo run --example base
 ```
@@ -80,19 +96,30 @@ cargo run --example base
   - [x] Memory layout & strided indexing mathematics
   - [x] Const-generic rank architecture (`Tensor<const D: usize>`)
   - [x] Structured domain errors (`TensorError`)
-  - [x] Core constructors: `from_vec`, `from_slice`, `zeros`, `ones`
-- [ ] **Phase 2: Zero-Copy Views & Operations**
-  - [ ] Zero-copy transformations (`transpose`, `slice`, `reshape`)
-  - [ ] Broadcasting engine with zero-stride synthesis
-  - [ ] Physical memory compaction (`is_contiguous`, `contiguous`)
-- [ ] **Phase 3: Automatic Differentiation**
+  - [x] Core constructors & initializers (`from_vec`, `from_slice`, `from_iter`, `zeros`, `ones`,
+        PRNG distributions)
+- [x] **Phase 2: Zero-Copy Views, Broadcasting & Layout**
+  - [x] Zero-copy transformations (`transpose`, `t`, `slice`, `reshape`)
+  - [x] Broadcasting engine with zero-stride synthesis (`broadcast_shape`, `broadcast_to`)
+  - [x] Physical memory compaction (`is_contiguous`, `is_compact`, `compaction`) & row-major
+        iterator
+- [ ] **Phase 3: CPU Kernels & Operations** _(In Progress)_
+  - [x] Element-wise arithmetic & operator overloading (`add`, `sub`, `mul`, `div`, `neg`, scalar
+        ops)
+  - [x] N-dimensional matrix multiplication (`matmul`)
+  - [x] ReLU activation (`relu`)
+  - [ ] Additional activations & math functions (`sigmoid`, `tanh`, `exp`, `ln`, `powf`, `abs`)
+  - [ ] Reduction operations (`sum`, `mean`, `max`)
+  - [ ] Parallel acceleration via `rayon`
+  - [ ] Zero-sized dimension support
+- [ ] **Phase 4: Automatic Differentiation**
   - [ ] Dynamic computation graph (DAG) builder
   - [ ] Reverse-mode automatic differentiation (`loss.backward()`)
-  - [ ] Vector-Jacobian products (VJPs) for arithmetic and matrix operations
-- [ ] **Phase 4: Neural Network Modules & Optimizers**
+  - [ ] Vector-Jacobian products (VJPs) for arithmetic, matmul, activations, and reductions
+- [ ] **Phase 5: Neural Network Modules, Optimizers & Backends**
   - [ ] High-level layer abstractions (`nn::Module`, `nn::Linear`)
-  - [ ] Activations & loss functions (ReLU, GELU, CrossEntropy)
-  - [ ] Optimizers (SGD with momentum, Adam)
+  - [ ] Loss functions (MSE, CrossEntropy) & optimizers (`SGD`, `Adam`)
+  - [ ] GPU storage & compute backends (Metal, CUDA, wgpu)
 
 ---
 
