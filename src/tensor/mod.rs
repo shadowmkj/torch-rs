@@ -20,6 +20,7 @@
 //! - **Zero-Copy Views**: [`Tensor::transpose`] creates a new view into the same underlying storage
 //!   by swapping shape and stride dimensions in `O(1)` time without copying data.
 
+pub mod activation;
 pub mod error;
 pub mod iterator;
 pub mod ops;
